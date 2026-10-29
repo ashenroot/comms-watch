@@ -1,8 +1,14 @@
-# comms-watch
+# CommsWatch
 
 A single-file dashboard for amateur radio situational awareness: who is on
 the air near you, what nets are running, what the bands are doing, and what
 the local infrastructure looks like.
+   
+
+<img width="874" height="804" alt="comms-watch" src="https://github.com/user-attachments/assets/54f8488c-d990-4aff-81aa-f59c9b60dc1c" />
+
+---
+
 
 It is one HTML file. Open it from disk, serve it from anywhere, or host it
 behind a URL — there is no build step, no framework and no server component
