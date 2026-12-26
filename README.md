@@ -80,3 +80,11 @@ MIT. See [LICENSE](LICENSE).
 Analog ham repeaters are on **Amateur & Emcomm**; GMRS has its own tab. Directory rows come from your relay (Feedline Labs merged with HearHam).
 To add your own lists, use **Setup → My repeater list**. It reads myGMRS "repeaters by state" PDFs (several at once; loading a state again replaces it) and CHIRP-format CSV files.
 The files are read and stored by your browser only. PDF reading downloads pdf.js 4.10.38 from cdn.jsdelivr.net and verifies its SHA-256 before running it. Do not commit licensed exports to a repository.
+
+## Distances and weather radio
+
+The GMRS tab sorts your repeaters by distance from your grid square, using the centre of each listed town or county (`places/`, loaded per state from cdn.jsdelivr.net at a pinned commit). Use a six-character grid. Rows that cannot be matched have a **set** button.
+
+NOAA Weather Radio status needs a relay that serves `/weatherradio.json`.
+
+Coordinates in `places/` are built by `places/build.py` from the `zipcodes` and `geonamescache` packages (MIT); town points come from [GeoNames](https://www.geonames.org/) (CC BY 4.0).

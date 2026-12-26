@@ -719,6 +719,17 @@ td.reason{max-width:340px;white-space:normal}
   </section>
 
   <section>
+    <h2 class="sec">NOAA Weather Radio <span class="lag" id="wxrLag">via your relay</span></h2>
+    <p class="note">The transmitters nearest your grid square with the status NWS lists for each. Nearest by
+      distance does not guarantee you can receive it.</p>
+    <div class="card"><div class="tablewrap"><table>
+      <thead><tr><th class="mono">MHz</th><th class="l">Callsign</th><th class="l">Site</th>
+        <th class="mono">Distance</th><th class="l">Office</th><th class="l">Status</th></tr></thead>
+      <tbody id="wxrBody"></tbody>
+    </table></div></div>
+  </section>
+
+  <section>
     <h2 class="sec">SkyWarn <span class="lag">stated intent from the Hazardous Weather Outlook &middot; observed evidence from trained-spotter reports</span></h2>
     <p class="note">Read from both ends. The Hazardous Weather Outlook carries each office's own spotter
       activation statement &mdash; what they intend. Local Storm Reports carry what spotters actually filed.
@@ -891,16 +902,19 @@ td.reason{max-width:340px;white-space:normal}
 <div class="tabpane hidden" id="pane-gm">
   <section>
     <h2 class="sec">My GMRS repeaters <span class="lag" id="gmMineLag">this browser only</span></h2>
-    <p class="note">From the files you loaded on the Setup tab, read and stored by this browser only. The myGMRS
-      export has no coordinates, so rows are sorted by state and location, your state first. Tones marked
-      &ldquo;in&rdquo; are what you transmit; &ldquo;out&rdquo; is what the repeater sends.</p>
+    <p class="note">From the files you loaded on the Setup tab, stored in this browser only. Distances run from
+      your grid square to the centre of the listed town or county, not to the tower. Tones marked &ldquo;in&rdquo;
+      are what you transmit; &ldquo;out&rdquo; is what the repeater sends.</p>
+    <p class="note" id="gmWx"></p>
+    <p class="note" id="gmGridHint"></p>
     <div class="gridctl" style="margin-bottom:10px">
       <input type="text" id="gmFilter" placeholder="filter by town, name, frequency or tone" style="min-width:340px;text-transform:none;letter-spacing:0;font-weight:400">
+      <label>Within <select id="gmRadius"></select></label>
     </div>
     <div class="card">
       <div class="tablewrap" style="max-height:460px;overflow:auto"><table>
-        <thead><tr><th class="l">Name</th><th class="l">Location</th><th class="mono">Output</th><th class="l">Tone</th>
-          <th class="l">Access</th><th class="l">Updated</th></tr></thead>
+        <thead><tr><th class="mono">Distance</th><th class="l">Name</th><th class="l">Location</th><th class="mono">Output</th>
+          <th class="l">Tone</th><th class="l">Access</th><th class="l">Updated</th></tr></thead>
         <tbody id="gmMineBody"></tbody>
       </table></div>
     </div>
@@ -1167,9 +1181,11 @@ const SRC = {
   netlogger: { name:"NetLogger", org:"NetLogger active nets, via your own relay",
            url:"your relay", state:"unconfigured", note:"needs a relay base URL" },
   repeaters: { name:"Repeater directories", org:"Analogue & GMRS repeaters, via your own relay",
+           url:"your relay", state:"unconfigured", note:"needs a relay base URL" },
+  wxradio: { name:"Weather radio", org:"NWS transmitter status, via your own relay",
            url:"your relay", state:"unconfigured", note:"needs a relay base URL" }
 };
-const SRC_ORDER = ["ioda","ripe","pdb","swpc","wspr","nws","iem","spc","bm","pota","odin","winlink","aprs","netlogger","repeaters"];
+const SRC_ORDER = ["ioda","ripe","pdb","swpc","wspr","nws","iem","spc","bm","pota","odin","winlink","aprs","netlogger","repeaters","wxradio"];
 
 /* Sources that cannot be reached from a browser at all. Named, not hidden. */
 const NOT_CONNECTED = [
@@ -1826,17 +1842,106 @@ function toneText(r){
   return r.inp === r.out ? unit(r.inp || "") : "in " + unit(r.inp || "") + " · out " + unit(r.out || "");
 }
 
-/* GMRS rows from both kinds of file, filtered, home state first. */
+/* Town and county centres, one file per state, pinned to a commit. Only the
+   state code is requested; matching happens here. */
+const PLACES_BASE = "https://cdn.jsdelivr.net/gh/ashenroot/comms-watch@2f28483b97a99fd13a1e7158608f146cd10c461e/places/";
+const LS_SPOTS = "comms-watch/spots";      // places you located by hand
+const PLACES = {};
+let SPOTS = lsGet(LS_SPOTS) || {};
+
+function loadPlaces(){
+  Array.from(new Set(pdfRows().map(r => r.state))).forEach(st => {
+    if (!/^[A-Z]{2}$/.test(st) || st in PLACES) return;
+    PLACES[st] = null;
+    fetch(PLACES_BASE + st + ".json")
+      .then(r => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))
+      .then(j => { PLACES[st] = j; renderMyList(); })
+      .catch(() => { delete PLACES[st]; $("#gmGridHint").textContent = "Town coordinates for " + st + " could not be loaded."; });
+  });
+}
+const placeKey = s => String(s).toLowerCase().replace(/&/g, "and").replace(/\bmt\b\.?/g, "mount")
+  .replace(/\bft\b\.?/g, "fort").replace(/\bst\b\.?/g, "saint").replace(/[^a-z0-9]/g, "");
+const spotKey = r => (r.state || "") + "|" + (r.location || r.name || "");
+
+function locate(r){
+  if (SPOTS[spotKey(r)]) return SPOTS[spotKey(r)];
+  const d = PLACES[r.state], loc = String(r.location || "");
+  if (!d || !loc) return null;
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
+  const cands = [loc].concat((loc.match(/\(([^)]*)\)/g) || []).map(x => x.slice(1, -1)),
+    loc.replace(/\([^)]*\)/g, "").split(/[\/,]/));
+  for (const c of cands){ const p = own(d.t, placeKey(c)); if (p) return p; }
+  const county = loc.trim().match(/^(.*?)\s+(county|co\.?)$/i);
+  return county ? own(d.c, placeKey(county[1])) : null;
+}
+
+const COMPASS = ["N","NE","E","SE","S","SW","W","NW"];
+function fromHome(lat, lon){
+  const h = gridToLatLon(SETTINGS.grid);
+  if (!h) return null;
+  const r = Math.PI / 180, dLo = (lon - h.lon) * r;
+  const brg = Math.atan2(Math.sin(dLo) * Math.cos(lat * r),
+    Math.cos(h.lat * r) * Math.sin(lat * r) - Math.sin(h.lat * r) * Math.cos(lat * r) * Math.cos(dLo)) / r;
+  return { km: haversineKm(h.lat, h.lon, lat, lon), dir: COMPASS[Math.round(((brg + 360) % 360) / 45) % 8] };
+}
+
+/* "EM73sg" or "33.29, -84.46" */
+function parseSpot(v){
+  const g = gridToLatLon(v);
+  if (g) return [g.lat, g.lon];
+  const m = String(v).match(/^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$/);
+  return m && Math.abs(+m[1]) <= 90 && Math.abs(+m[3]) <= 180 ? [+m[1], +m[3]] : null;
+}
+
+function renderRadiusOptions(){
+  const sel = $("#gmRadius"), unit = SETTINGS.units === "mi" ? "mi" : "km";
+  if (sel.dataset.unit === unit) return;
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">any distance</option>' +
+    [25, 50, 100, 200].map(n => '<option value="' + n + '">' + n + " " + unit + "</option>").join("");
+  sel.value = keep; sel.dataset.unit = unit;
+}
+
+function renderWxRadio(){
+  const d = D.wxradio, lag = $("#wxrLag"), body = $("#wxrBody"), line = $("#gmWx");
+  if (!d){
+    lag.textContent = SRC.wxradio.note || "not loaded";
+    body.innerHTML = '<tr><td colspan="6" class="l" style="color:var(--muted)">No transmitter data.</td></tr>';
+    line.textContent = ""; return;
+  }
+  const list = d.stations.map(x => Object.assign({ at: fromHome(x.lat, x.lon) }, x))
+    .filter(x => x.at).sort((a, b) => a.at.km - b.at.km);
+  const sev = v => v === "NORMAL" ? "good" : v === "DEGRADED" ? "warning" : "critical";
+  const dated = Date.parse(d.source_modified || "");
+  lag.textContent = "NWS via your relay" + (isFinite(dated) ? " · file dated " + new Date(dated).toLocaleDateString() : "");
+  body.innerHTML = list.slice(0, 6).map(x => "<tr>" +
+    '<td class="mono">' + x.freq.toFixed(3) + "</td>" +
+    '<td class="l">' + esc(x.callsign) + "</td>" +
+    '<td class="l">' + esc(x.name + (x.state ? ", " + x.state : "")) + "</td>" +
+    '<td class="mono">' + esc(fmtDist(x.at.km) + " " + x.at.dir) + "</td>" +
+    '<td class="l">' + esc(x.wfo || "—") + "</td>" +
+    '<td class="l">' + badge(sev(x.status), (x.status || "unknown").toLowerCase()) + "</td></tr>").join("");
+  const up = list.find(x => x.status === "NORMAL");
+  line.textContent = up ? "Nearest NOAA weather radio listed as normal: " + up.freq.toFixed(3) + " MHz, " +
+    up.callsign + " " + up.name + " (" + fmtDist(up.at.km) + " " + up.at.dir + ")." : "";
+}
+
+/* GMRS rows from both kinds of file, filtered, nearest first. */
 function myGmrsRows(){
   const q = ($("#gmFilter").value || "").trim().toLowerCase();
-  const all = pdfRows().concat(csvRows().filter(r => isGmrs(r.freq)));
-  const rows = q ? all.filter(r => [r.name, r.location, r.state, r.freq.toFixed(3), toneText(r), r.comment]
+  const radius = +$("#gmRadius").value || 0;
+  const limitKm = radius ? (SETTINGS.units === "mi" ? radius / KM_MI : radius) : 0;
+  const all = pdfRows().concat(csvRows().filter(r => isGmrs(r.freq))).map(r => {
+    const p = locate(r);
+    return Object.assign({}, r, { at: p ? fromHome(p[0], p[1]) : null });
+  });
+  let rows = q ? all.filter(r => [r.name, r.location, r.state, r.freq.toFixed(3), toneText(r), r.comment]
     .join(" ").toLowerCase().includes(q)) : all;
-  const home = r => r.state === SETTINGS.state ? 0 : 1;
-  rows.sort((a, b) => home(a) - home(b) || String(a.state || "").localeCompare(String(b.state || "")) ||
-    String(a.location || "").localeCompare(String(b.location || ""), undefined, { sensitivity:"base" }) ||
-    a.freq - b.freq);
-  return { rows, total: all.length };
+  if (limitKm) rows = rows.filter(r => r.at && r.at.km <= limitKm);
+  const km = r => r.at ? r.at.km : Infinity;
+  rows.sort((a, b) => (km(a) === km(b) ? 0 : km(a) - km(b)) ||
+    String(a.location || "").localeCompare(String(b.location || "")) || a.freq - b.freq);
+  return { rows, total: all.length, unplaced: all.filter(r => !r.at).length };
 }
 
 function renderMyList(){
@@ -1851,20 +1956,29 @@ function renderMyList(){
       '<td class="l">' + esc(r.comment || "—") + "</td></tr>").join("")
     : '<tr><td colspan="4" class="l" style="color:var(--muted)">Load a CHIRP CSV on the Setup tab.</td></tr>';
 
+  renderRadiusOptions();
+  loadPlaces();
   const g = myGmrsRows(), states = Object.keys(MYLIST.pdf).sort();
   $("#gmMineLag").textContent = "this browser only · " + (g.total
     ? (g.rows.length === g.total ? g.total + " entries" : g.rows.length + " of " + g.total + " entries") +
+      (g.unplaced ? " · " + g.unplaced + " without a distance" : "") +
       (states.length ? " · " + states.map(x => x + " loaded " + MYLIST.pdf[x].loaded).join(", ") : "")
     : "no list loaded");
+  const h = gridToLatLon(SETTINGS.grid);
+  $("#gmGridHint").textContent = h && !h.precise ? "Grid " + SETTINGS.grid +
+    " is a four-character square, so distances can be far off. Enter six characters at the top of the page." : "";
   $("#gmMineBody").innerHTML = g.rows.length ? g.rows.map(r => "<tr>" +
+      '<td class="mono">' + (r.at ? esc(fmtDist(r.at.km) + " " + r.at.dir)
+        : '<button data-spot="' + esc(spotKey(r)) + '">set</button>') + "</td>" +
       '<td class="l">' + esc(r.name || "—") + "</td>" +
       '<td class="l">' + esc([r.location, r.state].filter(Boolean).join(", ") || r.comment || "—") + "</td>" +
       '<td class="mono">' + fmtNum(r.freq, 4) + "</td>" +
       '<td class="l">' + esc(toneText(r) || "—") + "</td>" +
       '<td class="l">' + esc(r.access || "—") + "</td>" +
       '<td class="l">' + esc(r.updated || "—") + "</td></tr>").join("")
-    : '<tr><td colspan="6" class="l" style="color:var(--muted)">' +
-      (g.total ? "Nothing matches the filter." : "Load your myGMRS PDFs on the Setup tab.") + "</td></tr>";
+    : '<tr><td colspan="7" class="l" style="color:var(--muted)">' +
+      (g.total ? "Nothing matches the filter or distance." : "Load your myGMRS PDFs on the Setup tab.") + "</td></tr>";
+  renderWxRadio();
   renderGmrs();
 }
 
@@ -2538,7 +2652,19 @@ async function loadPota(){
    series measured by someone else entirely. */
 const ODIN = "https://ornl.opendatasoft.com/api/explore/v2.1/catalog/datasets/" +
              "odin-real-time-outages-county/records";
+const ODIN_MAX_AGE = 24 * 3600 * 1000;
 async function loadOdin(){
+  /* The portal keeps answering after its copy stops updating, so check age first. */
+  const f = await pull("odin", ODIN + "?select=" + encodeURIComponent("max(reportedstarttime) as newest") +
+    "&where=" + encodeURIComponent("reportedstarttime<=now()") + "&limit=1");
+  const newest = f && f.results && f.results[0] ? Date.parse(f.results[0].newest) : NaN;
+  if (!isFinite(newest) || Date.now() - newest > ODIN_MAX_AGE){
+    if (f) mark("odin", "warning", isFinite(newest)
+      ? "feed frozen, newest record " + new Date(newest).toLocaleDateString("en-US",
+          { day:"numeric", month:"short", year:"numeric", timeZone:"UTC" }) + "; counts hidden"
+      : "feed has no datable records; counts hidden");
+    D.odin.series = null; D.odin.at = Date.now(); return;
+  }
   /* The dataset's fields are `state`, `county` and `metersaffected` — there is
      no customers-tracked column, so the honest reading is meters affected and
      how many counties in each state are currently reporting any at all. */
@@ -2644,6 +2770,17 @@ async function loadRepeaters(){
   }
 }
 
+async function loadWxRadio(){
+  if (!KEYS.relay){
+    SRC.wxradio.state = "unconfigured";
+    SRC.wxradio.note = "no relay base URL entered — add one on the Setup tab";
+    D.wxradio = null; return;
+  }
+  const r = await pull("wxradio", relayBase() + "/weatherradio.json");
+  D.wxradio = r && Array.isArray(r.stations) ? r : null;
+  if (D.wxradio && r.last_error) mark("wxradio", "warning", "showing the last good copy: " + r.last_error);
+}
+
 /* ------------------------------------------------------------------------- */
 async function loadAll(){
   if (D.loading) return;
@@ -2664,7 +2801,7 @@ async function loadAll(){
     await Promise.all([
       loadIoda(), loadRipe(), loadPdb(), loadSwpc(), loadWspr(),
       loadNws(), loadIem(), loadSpc(), loadPota(), loadOdin(),
-      loadBrandmeister(false), loadWinlink(), loadAprs(), loadNetlogger(), loadRepeaters()
+      loadBrandmeister(false), loadWinlink(), loadAprs(), loadNetlogger(), loadRepeaters(), loadWxRadio()
     ]);
   } finally {
     D.loading = false;
@@ -4745,7 +4882,7 @@ function wire(){
 
   $("#cfgReset").addEventListener("click", async () => {
     clearKeys(); lsDel(LS_MAIN);
-    lsDel(LS_MYLIST); MYLIST = { csv:null, pdf:{} }; renderMyList();
+    lsDel(LS_SPOTS); SPOTS = {}; lsDel(LS_MYLIST); MYLIST = { csv:null, pdf:{} }; renderMyList();
     Object.assign(SETTINGS, DEFAULTS);
     normaliseSettings();
     history.replaceState(null, "", location.pathname);
@@ -4777,6 +4914,17 @@ function wire(){
     e.target.value = "";
   });
   $("#gmFilter").addEventListener("input", renderMyList);
+  $("#gmRadius").addEventListener("change", renderMyList);
+  $("#gmMineBody").addEventListener("click", e => {
+    const b = e.target.closest("button[data-spot]");
+    if (!b) return;
+    const key = b.dataset.spot;
+    const v = prompt("Where is " + key.split("|")[1] + "? Enter a grid square or lat, lon");
+    if (v == null) return;
+    const p = parseSpot(v);
+    if (!p){ alert("Not a grid square or lat, lon pair."); return; }
+    SPOTS[key] = p; lsSet(LS_SPOTS, SPOTS); renderMyList();
+  });
   $("#mylistClear").addEventListener("click", () => {
     lsDel(LS_MYLIST); MYLIST = { csv:null, pdf:{} }; renderMyList();
     $("#mylistMsg").textContent = "Lists removed from this browser.";
