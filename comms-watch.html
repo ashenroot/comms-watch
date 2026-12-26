@@ -768,13 +768,10 @@ td.reason{max-width:340px;white-space:normal}
   </section>
 
   <section>
-    <h2 class="sec">Analog &amp; GMRS repeaters near you <span class="lag" id="arepLag">Feedline Labs &middot; relay required &middot; nightly cache</span></h2>
-    <p class="note">RepeaterBook's export API returns <code>401 auth_missing</code> regardless of key, and
-      its own terms forbid the bulk/offline reuse this panel would need anyway (see Not Connected, below) &mdash;
-      so analogue coverage here comes from Feedline Labs' free, keyless repeater directory instead. Your
-      relay sweeps it nationwide once a night and serves the result instantly from its own cache. Coverage
-      is real but currently thinner and more uneven than RepeaterBook's would be, especially outside
-      populated corridors &mdash; treat an empty result as unproven absence, not confirmed silence.</p>
+    <h2 class="sec">Analog &amp; GMRS repeaters near you <span class="lag" id="arepLag">Feedline Labs + HearHam &middot; relay required &middot; daily cache</span></h2>
+    <p class="note">Two free, keyless directories, merged by your relay: Feedline Labs and HearHam. Rows with
+      the same callsign and output frequency close together are shown once, with both sources named.
+      Coverage is uneven &mdash; treat an empty result as unproven absence, not confirmed silence.</p>
     <div class="cols two">
       <div class="card">
         <h3>By service</h3>
@@ -786,10 +783,24 @@ td.reason{max-width:340px;white-space:normal}
         <p class="sub">Sorted by distance. Callsigns link to QRZ</p>
         <div class="tablewrap"><table id="arepTable">
           <thead><tr><th class="l">Callsign</th><th class="mono">Output</th><th class="l">Offset/Tone</th>
-            <th class="l">Location</th><th class="mono">Distance</th><th class="l">Service</th></tr></thead>
+            <th class="l">Location</th><th class="mono">Distance</th><th class="l">Service &middot; source</th></tr></thead>
           <tbody id="arepBody"></tbody>
         </table></div>
       </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec">My repeater list <span class="lag" id="mylistLag">this browser only</span></h2>
+    <p class="note">A CHIRP-format CSV you loaded on the Setup tab, such as your myGMRS export. It is read and
+      stored by this browser and is never sent to the relay or anywhere else. CHIRP files carry no positions,
+      so rows are listed in file order.</p>
+    <div class="card">
+      <div class="tablewrap"><table id="mylistTable">
+        <thead><tr><th class="l">Name</th><th class="mono">Output</th><th class="l">Offset/Tone</th>
+          <th class="l">Comment</th></tr></thead>
+        <tbody id="mylistBody"></tbody>
+      </table></div>
     </div>
   </section>
 
@@ -960,6 +971,17 @@ td.reason{max-width:340px;white-space:normal}
         </div>
       </div>
     </div>
+    <div class="card" style="margin-top:14px">
+      <h3>My repeater list</h3>
+      <p class="sub">CHIRP-format CSV, for example a myGMRS export. Stays in this browser; not part of the
+        config export or the shareable link</p>
+      <div class="gridctl">
+        <button id="mylistLoad">Load CSV&hellip;</button>
+        <button id="mylistClear">Remove list</button>
+        <input type="file" id="mylistFile" accept=".csv,text/csv" hidden>
+        <span class="hint" id="mylistMsg"></span>
+      </div>
+    </div>
     <div class="gridctl" style="margin-top:14px" id="cfgActions">
       <button id="cfgSave" class="primary">Save</button>
       <button id="cfgClearKeys">Forget my keys</button>
@@ -1097,7 +1119,7 @@ const SRC = {
            url:"your relay", state:"unconfigured", note:"needs a relay base URL" },
   netlogger: { name:"NetLogger", org:"NetLogger active nets, via your own relay",
            url:"your relay", state:"unconfigured", note:"needs a relay base URL" },
-  repeaters: { name:"Feedline Labs", org:"Analogue & GMRS repeaters, via your own relay",
+  repeaters: { name:"Repeater directories", org:"Analogue & GMRS repeaters, via your own relay",
            url:"your relay", state:"unconfigured", note:"needs a relay base URL" }
 };
 const SRC_ORDER = ["ioda","ripe","pdb","swpc","wspr","nws","iem","spc","bm","pota","odin","winlink","aprs","netlogger","repeaters"];
@@ -1114,13 +1136,9 @@ const NOT_CONNECTED = [
       "callsign and its derived passcode, so there is nothing to apply for. It would ride the same relay "+
       "NetLogger needs, with the server-side filter <code>r/LAT/LON/100</code> driven by the grid square "+
       "above. aprs.fi's REST API is the no-relay alternative — polled rather than streamed." },
-  { t:"RepeaterBook — analogue repeaters", why:"blocked by their own terms, not just a missing key",
-    d:"<code>repeaterbook.com/api/export.php</code> returns <code>401 auth_missing</code> regardless of "+
-      "User-Agent, and RepeaterBook's own export terms explicitly forbid bulk extraction, offline "+
-      "bundling, or secondary API use — exactly what the nightly-cache approach below needs. Feedline "+
-      "Labs' free, keyless directory fills the gap instead (see Analog &amp; GMRS repeaters, above), "+
-      "swept nightly through your own relay — real coverage, but thinner and more uneven than "+
-      "RepeaterBook's would be." },
+  { t:"RepeaterBook — analogue repeaters", why:"needs approval, token refused",
+    d:"Export API access has required an approved token since March 31, 2026, and bulk or scheduled "+
+      "pulls need separate written approval. Feedline Labs and HearHam supply the panel above instead." },
   { t:"Scheduled nets", why:"no public source exists",
     d:"NetLogger answers <i>what is running now</i>. Nothing public answers <i>what is due to start</i> — a "+
       "net only appears once its control operator opens it in the client. &ldquo;Nets starting in the next "+
@@ -1554,6 +1572,8 @@ let STORAGE_OK = true;
 function loadSettings(){
   const saved = lsGet(LS_MAIN);
   if (saved) Object.assign(SETTINGS, pickKnown(saved));
+  const mine = lsGet(LS_MYLIST);
+  if (mine && Array.isArray(mine.rows)) MYLIST = mine;
   const k = lsGet(LS_KEYS);
   if (k) Object.assign(KEYS, { winlink:k.winlink||"", aprsfi:k.aprsfi||"", relay:k.relay||"" });
 
@@ -1604,6 +1624,87 @@ function saveSettings(){
   return ok;
 }
 function saveKeys(){ return lsSet(LS_KEYS, KEYS); }
+
+/* ------------------------- personal repeater list ------------------------ */
+/* Licensed exports (myGMRS forbids redistribution) stay in this browser. */
+const LS_MYLIST = "comms-watch/mylist";
+let MYLIST = null;   // { name, loaded, rows }
+
+function parseCsv(text){
+  const out = []; let row = [], cell = "", q = false;
+  text = String(text).replace(/^\uFEFF/, "");
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (q){
+      if (c === '"' && text[i+1] === '"'){ cell += '"'; i++; }
+      else if (c === '"') q = false;
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ","){ row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r"){
+      if (c === "\r" && text[i+1] === "\n") i++;
+      row.push(cell); cell = ""; out.push(row); row = [];
+    } else cell += c;
+  }
+  if (cell !== "" || row.length){ row.push(cell); out.push(row); }
+  return out.filter(r => r.some(x => x.trim() !== ""));
+}
+
+function parseChirp(text){
+  const table = parseCsv(text);
+  if (!table.length) return [];
+  const head = table[0].map(h => h.trim().toLowerCase());
+  const col = n => head.indexOf(n);
+  if (col("frequency") < 0) return [];
+  const get = (r, n) => col(n) < 0 ? "" : String(r[col(n)] || "").trim();
+  return table.slice(1).map(r => {
+    const freq = parseFloat(get(r, "frequency"));
+    if (!isFinite(freq) || freq <= 0) return null;
+    const duplex = get(r, "duplex"), off = parseFloat(get(r, "offset"));
+    let offset = "";
+    if ((duplex === "+" || duplex === "-") && isFinite(off)) offset = duplex + +off.toFixed(3) + " MHz";
+    else if (duplex === "split" && isFinite(off)) offset = "TX " + off.toFixed(4);
+    const mode = get(r, "tone");
+    let tone = "";
+    if (mode === "Tone") tone = get(r, "rtonefreq") + " Hz";
+    else if (mode === "TSQL") tone = get(r, "ctonefreq") + " Hz TSQL";
+    else if (mode === "DTCS") tone = "DCS " + get(r, "dtcscode");
+    else if (mode) tone = mode;
+    return { name: get(r, "name"), freq, offset, tone, comment: get(r, "comment") };
+  }).filter(Boolean);
+}
+
+function renderMyList(){
+  const body = $("#mylistBody"), lag = $("#mylistLag"), rows = MYLIST && MYLIST.rows;
+  if (!rows || !rows.length){
+    lag.textContent = "this browser only · no list loaded";
+    body.innerHTML = '<tr><td colspan="4" class="l" style="color:var(--muted)">' +
+      "Load a CHIRP CSV on the Setup tab.</td></tr>";
+    return;
+  }
+  lag.textContent = "this browser only · " + MYLIST.name + " · " + rows.length +
+    " entries · loaded " + MYLIST.loaded;
+  body.innerHTML = rows.slice(0, 200).map(r =>
+    "<tr>" +
+    '<td class="l">' + esc(r.name || "—") + "</td>" +
+    '<td class="mono">' + fmtNum(r.freq, 4) + "</td>" +
+    '<td class="l">' + esc([r.offset, r.tone].filter(Boolean).join(" · ") || "—") + "</td>" +
+    '<td class="l">' + esc(r.comment || "—") + "</td></tr>").join("");
+}
+
+function importMyList(file){
+  const msg = $("#mylistMsg"), fr = new FileReader();
+  fr.onload = () => {
+    const rows = parseChirp(fr.result);
+    if (!rows.length){ msg.textContent = "No repeaters found. The file needs a CHIRP header with a Frequency column."; return; }
+    MYLIST = { name: file.name, loaded: new Date().toLocaleDateString(), rows };
+    const kept = lsSet(LS_MYLIST, MYLIST);
+    msg.textContent = rows.length + " entries loaded" + (kept ? "." : " for this page load only.");
+    renderMyList();
+  };
+  fr.onerror = () => { msg.textContent = "Could not read that file."; };
+  fr.readAsText(file);
+}
 function clearKeys(){ KEYS.winlink = KEYS.aprsfi = KEYS.relay = ""; lsDel(LS_KEYS); }
 function shareLink(){
   const p = new URLSearchParams();
@@ -3676,6 +3777,7 @@ function renderAM(){
   renderSpc();
   renderRepeaters();
   renderAnalogRepeaters();
+  renderMyList();
   renderPota();
   renderShortwave();
   renderWinlink();
@@ -3818,13 +3920,16 @@ function renderRepeaters(){
 function renderAnalogRepeaters(){
   const a = AN.arep, bars = $("#arepBars"), body = $("#arepBody"), sub = $("#arepSub"), lag = $("#arepLag");
   if (!a || !a.ok){
-    lag.textContent = "Feedline Labs · " + (a ? a.reason : "no repeater data");
+    lag.textContent = "Repeater directories · " + (a ? a.reason : "no repeater data");
     bars.innerHTML = skel(a ? a.reason : "no repeater data");
     body.innerHTML = '<tr><td colspan="6" class="l" style="color:var(--muted)">' +
       esc(a ? a.reason : "no repeater data") + "</td></tr>";
     return;
   }
-  lag.textContent = "Feedline Labs, via your relay" +
+  const SRC_NAME = { feedline:"Feedline", hearham:"HearHam" };
+  const srcLabel = v => String(v || "").split("+").map(x => SRC_NAME[x] || x).filter(Boolean).join(" + ");
+  const seen = Array.from(new Set(a.rows.flatMap(r => String(r.source || "").split("+")).filter(Boolean)));
+  lag.textContent = (seen.map(srcLabel).join(" + ") || "Directories") + ", via your relay" +
     (a.generated ? " · sweep completed " + fmtAge(Date.now() - Date.parse(a.generated)) + " ago" : "") +
     (a.stale ? " · cache is stale" : "");
   sub.textContent = fmtInt(a.total) + " repeaters within " +
@@ -3836,7 +3941,7 @@ function renderAnalogRepeaters(){
   const near = a.rows.slice(0, 30);
   if (!near.length){
     body.innerHTML = '<tr><td colspan="6" class="l" style="color:var(--muted)">' +
-      "No repeater in Feedline's directory is within " +
+      "No repeater in the relay's directories is within " +
       fmtDist(a.radiusKm != null ? a.radiusKm : CFG.nearKm) + " of " + esc(SETTINGS.grid) +
       " — coverage here is real but uneven.</td></tr>";
     return;
@@ -3851,7 +3956,7 @@ function renderAnalogRepeaters(){
       '<td class="l">' + offset + esc(tone) + "</td>" +
       '<td class="l">' + esc([r.city, r.state].filter(Boolean).join(", ") || "—") + "</td>" +
       '<td class="mono">' + fmtDist(r.distance_km) + "</td>" +
-      '<td class="l">' + esc(r.service || "—") + "</td></tr>";
+      '<td class="l">' + esc([r.service, srcLabel(r.source)].filter(Boolean).join(" · ") || "—") + "</td></tr>";
   }).join("");
 }
 
@@ -4414,6 +4519,7 @@ function wire(){
 
   $("#cfgReset").addEventListener("click", async () => {
     clearKeys(); lsDel(LS_MAIN);
+    lsDel(LS_MYLIST); MYLIST = null; renderMyList();
     Object.assign(SETTINGS, DEFAULTS);
     normaliseSettings();
     history.replaceState(null, "", location.pathname);
@@ -4437,6 +4543,16 @@ function wire(){
   $("#cfgExport").addEventListener("click", () => {
     exportConfig();
     $("#cfgMsg").textContent = "Config file downloaded. It contains your keys — store it like a password.";
+  });
+  $("#mylistLoad").addEventListener("click", () => $("#mylistFile").click());
+  $("#mylistFile").addEventListener("change", e => {
+    const f = e.target.files && e.target.files[0];
+    if (f) importMyList(f);
+    e.target.value = "";
+  });
+  $("#mylistClear").addEventListener("click", () => {
+    lsDel(LS_MYLIST); MYLIST = null; renderMyList();
+    $("#mylistMsg").textContent = "List removed from this browser.";
   });
   $("#cfgImport").addEventListener("click", () => $("#cfgImportFile").click());
   $("#cfgImportFile").addEventListener("change", e => {
