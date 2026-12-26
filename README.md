@@ -74,3 +74,9 @@ do not set it to something that makes you a problem for them.
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+## Repeater sources
+
+Analog ham repeaters are on **Amateur & Emcomm**; GMRS has its own tab. Directory rows come from your relay (Feedline Labs merged with HearHam).
+To add your own lists, use **Setup → My repeater list**. It reads myGMRS "repeaters by state" PDFs (several at once; loading a state again replaces it) and CHIRP-format CSV files.
+The files are read and stored by your browser only. PDF reading downloads pdf.js 4.10.38 from cdn.jsdelivr.net and verifies its SHA-256 before running it. Do not commit licensed exports to a repository.

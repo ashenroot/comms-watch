@@ -449,6 +449,7 @@ td.reason{max-width:340px;white-space:normal}
   <button data-tab="rf"  aria-pressed="false">RF &amp; Propagation</button>
   <button data-tab="cp"  aria-pressed="false">Coupling</button>
   <button data-tab="am"  aria-pressed="false">Amateur &amp; Emcomm</button>
+  <button data-tab="gm"  aria-pressed="false">GMRS</button>
   <button data-tab="cfg" aria-pressed="false">Setup</button>
   <span class="tabnote" id="tabnote"></span>
 </div>
@@ -768,13 +769,10 @@ td.reason{max-width:340px;white-space:normal}
   </section>
 
   <section>
-    <h2 class="sec">Analog &amp; GMRS repeaters near you <span class="lag" id="arepLag">Feedline Labs &middot; relay required &middot; nightly cache</span></h2>
-    <p class="note">RepeaterBook's export API returns <code>401 auth_missing</code> regardless of key, and
-      its own terms forbid the bulk/offline reuse this panel would need anyway (see Not Connected, below) &mdash;
-      so analogue coverage here comes from Feedline Labs' free, keyless repeater directory instead. Your
-      relay sweeps it nationwide once a night and serves the result instantly from its own cache. Coverage
-      is real but currently thinner and more uneven than RepeaterBook's would be, especially outside
-      populated corridors &mdash; treat an empty result as unproven absence, not confirmed silence.</p>
+    <h2 class="sec">Analog repeaters near you <span class="lag" id="arepLag">Feedline Labs + HearHam &middot; relay required &middot; daily cache</span></h2>
+    <p class="note">Two free, keyless directories, merged by your relay: Feedline Labs and HearHam. Rows with
+      the same callsign and output frequency close together are shown once, with both sources named.
+      Coverage is uneven &mdash; treat an empty result as unproven absence, not confirmed silence.</p>
     <div class="cols two">
       <div class="card">
         <h3>By service</h3>
@@ -786,10 +784,24 @@ td.reason{max-width:340px;white-space:normal}
         <p class="sub">Sorted by distance. Callsigns link to QRZ</p>
         <div class="tablewrap"><table id="arepTable">
           <thead><tr><th class="l">Callsign</th><th class="mono">Output</th><th class="l">Offset/Tone</th>
-            <th class="l">Location</th><th class="mono">Distance</th><th class="l">Service</th></tr></thead>
+            <th class="l">Location</th><th class="mono">Distance</th><th class="l">Service &middot; source</th></tr></thead>
           <tbody id="arepBody"></tbody>
         </table></div>
       </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec">My repeater list <span class="lag" id="mylistLag">this browser only</span></h2>
+    <p class="note">A CHIRP-format CSV you loaded on the Setup tab, such as your myGMRS export. It is read and
+      stored by this browser and is never sent to the relay or anywhere else. CHIRP files carry no positions,
+      so rows are listed in file order. GMRS entries appear on the GMRS tab.</p>
+    <div class="card">
+      <div class="tablewrap"><table id="mylistTable">
+        <thead><tr><th class="l">Name</th><th class="mono">Output</th><th class="l">Offset/Tone</th>
+          <th class="l">Comment</th></tr></thead>
+        <tbody id="mylistBody"></tbody>
+      </table></div>
     </div>
   </section>
 
@@ -876,6 +888,51 @@ td.reason{max-width:340px;white-space:normal}
 </div>
 
 <!-- ==================== SETUP ==================== -->
+<div class="tabpane hidden" id="pane-gm">
+  <section>
+    <h2 class="sec">My GMRS repeaters <span class="lag" id="gmMineLag">this browser only</span></h2>
+    <p class="note">From the files you loaded on the Setup tab, read and stored by this browser only. The myGMRS
+      export has no coordinates, so rows are sorted by state and location, your state first. Tones marked
+      &ldquo;in&rdquo; are what you transmit; &ldquo;out&rdquo; is what the repeater sends.</p>
+    <div class="gridctl" style="margin-bottom:10px">
+      <input type="text" id="gmFilter" placeholder="filter by town, name, frequency or tone" style="min-width:340px;text-transform:none;letter-spacing:0;font-weight:400">
+    </div>
+    <div class="card">
+      <div class="tablewrap" style="max-height:460px;overflow:auto"><table>
+        <thead><tr><th class="l">Name</th><th class="l">Location</th><th class="mono">Output</th><th class="l">Tone</th>
+          <th class="l">Access</th><th class="l">Updated</th></tr></thead>
+        <tbody id="gmMineBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec">Directory GMRS repeaters <span class="lag" id="gmDirLag">relay required</span></h2>
+    <p class="note">What Feedline Labs and HearHam list within range of your grid. Public directories hold few
+      GMRS repeaters, so treat an empty or short table as incomplete.</p>
+    <div class="card">
+      <div class="tablewrap"><table>
+        <thead><tr><th class="l">Callsign</th><th class="mono">Output</th><th class="l">Offset/Tone</th>
+          <th class="l">Location</th><th class="mono">Distance</th><th class="l">Source</th></tr></thead>
+        <tbody id="gmDirBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec">Channels <span class="lag">MHz &middot; repeater input is +5</span></h2>
+    <p class="note">The last column shows which repeaters from your list and the directories sit on each
+      channel.</p>
+    <div class="card">
+      <div class="tablewrap"><table>
+        <thead><tr><th class="l">Channel</th><th class="mono">MHz</th><th class="l">Use</th>
+          <th class="l">Repeaters on it</th></tr></thead>
+        <tbody id="gmChBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+</div>
+
 <div class="tabpane hidden" id="pane-cfg">
 
   <section>
@@ -958,6 +1015,18 @@ td.reason{max-width:340px;white-space:normal}
             <em>The no-relay path for APRS. Get your own key from your aprs.fi account and check their
               terms yourself &mdash; this page does not fetch or interpret them for you.</em></label>
         </div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h3>My repeater list</h3>
+      <p class="sub">myGMRS state PDFs (select several at once) or a CHIRP-format CSV. Stays in this browser; not
+        part of the config export or the shareable link. Reading a PDF downloads the pdf.js library from
+        cdn.jsdelivr.net and checks it against a fixed hash</p>
+      <div class="gridctl">
+        <button id="mylistLoad">Load PDF or CSV&hellip;</button>
+        <button id="mylistClear">Remove lists</button>
+        <input type="file" id="mylistFile" accept=".pdf,.csv,application/pdf,text/csv" multiple hidden>
+        <span class="hint" id="mylistMsg"></span>
       </div>
     </div>
     <div class="gridctl" style="margin-top:14px" id="cfgActions">
@@ -1097,7 +1166,7 @@ const SRC = {
            url:"your relay", state:"unconfigured", note:"needs a relay base URL" },
   netlogger: { name:"NetLogger", org:"NetLogger active nets, via your own relay",
            url:"your relay", state:"unconfigured", note:"needs a relay base URL" },
-  repeaters: { name:"Feedline Labs", org:"Analogue & GMRS repeaters, via your own relay",
+  repeaters: { name:"Repeater directories", org:"Analogue & GMRS repeaters, via your own relay",
            url:"your relay", state:"unconfigured", note:"needs a relay base URL" }
 };
 const SRC_ORDER = ["ioda","ripe","pdb","swpc","wspr","nws","iem","spc","bm","pota","odin","winlink","aprs","netlogger","repeaters"];
@@ -1114,13 +1183,9 @@ const NOT_CONNECTED = [
       "callsign and its derived passcode, so there is nothing to apply for. It would ride the same relay "+
       "NetLogger needs, with the server-side filter <code>r/LAT/LON/100</code> driven by the grid square "+
       "above. aprs.fi's REST API is the no-relay alternative — polled rather than streamed." },
-  { t:"RepeaterBook — analogue repeaters", why:"blocked by their own terms, not just a missing key",
-    d:"<code>repeaterbook.com/api/export.php</code> returns <code>401 auth_missing</code> regardless of "+
-      "User-Agent, and RepeaterBook's own export terms explicitly forbid bulk extraction, offline "+
-      "bundling, or secondary API use — exactly what the nightly-cache approach below needs. Feedline "+
-      "Labs' free, keyless directory fills the gap instead (see Analog &amp; GMRS repeaters, above), "+
-      "swept nightly through your own relay — real coverage, but thinner and more uneven than "+
-      "RepeaterBook's would be." },
+  { t:"RepeaterBook — analogue repeaters", why:"needs approval, token refused",
+    d:"Export API access has required an approved token since March 31, 2026, and bulk or scheduled "+
+      "pulls need separate written approval. Feedline Labs and HearHam supply the panel above instead." },
   { t:"Scheduled nets", why:"no public source exists",
     d:"NetLogger answers <i>what is running now</i>. Nothing public answers <i>what is due to start</i> — a "+
       "net only appears once its control operator opens it in the client. &ldquo;Nets starting in the next "+
@@ -1554,6 +1619,8 @@ let STORAGE_OK = true;
 function loadSettings(){
   const saved = lsGet(LS_MAIN);
   if (saved) Object.assign(SETTINGS, pickKnown(saved));
+  const mine = lsGet(LS_MYLIST);
+  if (mine && mine.pdf) MYLIST = { csv:mine.csv || null, pdf:mine.pdf };
   const k = lsGet(LS_KEYS);
   if (k) Object.assign(KEYS, { winlink:k.winlink||"", aprsfi:k.aprsfi||"", relay:k.relay||"" });
 
@@ -1604,6 +1671,262 @@ function saveSettings(){
   return ok;
 }
 function saveKeys(){ return lsSet(LS_KEYS, KEYS); }
+
+/* ------------------------- personal repeater list ------------------------ */
+/* Licensed exports (myGMRS forbids redistribution) stay in this browser. */
+const LS_MYLIST = "comms-watch/mylist";
+let MYLIST = { csv:null, pdf:{} };   // csv: {name,loaded,rows}; pdf: one such record per state
+
+/* pdf.js is fetched only when a PDF is chosen. It runs in a page that holds
+   your keys, so the bytes are checked against a pinned hash before use. */
+const PDFJS = {
+  base: "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/",
+  lib: ["pdf.min.mjs", "27fc2a057a00f92a4334ad06e17dbd7259912954e9fb7f76400bcca5fd190a9c"],
+  worker: ["pdf.worker.min.mjs", "1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36"]
+};
+let pdfLib = null;
+async function pinned([file, want]){
+  const res = await fetch(PDFJS.base + file);
+  if (!res.ok) throw new Error("could not download the PDF library (HTTP " + res.status + ")");
+  const buf = await res.arrayBuffer();
+  const got = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buf)),
+    b => b.toString(16).padStart(2, "0")).join("");
+  if (got !== want) throw new Error("the PDF library did not match its expected hash, so it was not run");
+  return URL.createObjectURL(new Blob([buf], { type:"text/javascript" }));
+}
+async function loadPdfLib(){
+  if (!pdfLib){
+    const [lib, worker] = await Promise.all([pinned(PDFJS.lib), pinned(PDFJS.worker)]);
+    const m = await import(lib);
+    m.GlobalWorkerOptions.workerSrc = worker;
+    pdfLib = m;
+  }
+  return pdfLib;
+}
+
+const MYG_COLS = ["Name","Location","State","Frequency","Output","Input","Type","Updated"];
+
+/* Turns positioned words into rows. Cells are assigned by the x position of
+   the column headings; a line with no frequency is the wrapped remainder of
+   the row above it. */
+function parseMyGmrsPages(pages){
+  const rows = []; let skipped = 0;
+  pages.forEach(items => {
+    const lines = new Map();
+    items.filter(i => i.str.trim()).forEach(i => {
+      const y = Math.round(i.y);
+      if (!lines.has(y)) lines.set(y, []);
+      lines.get(y).push(i);
+    });
+    let cols = null, last = null;
+    Array.from(lines.keys()).sort((a, b) => b - a).forEach(y => {
+      const words = lines.get(y).sort((a, b) => a.x - b.x);
+      const text = words.map(w => w.str.trim()).join(" ");
+      if (!cols){
+        const found = MYG_COLS.map(c => words.find(w => w.str.trim() === c));
+        if (found.every(Boolean)) cols = found.map(w => w.x);
+        return;
+      }
+      if (/myGMRS\.com|Duplication of this content|^\d+ of \d+$/.test(text)) return;
+      const cell = cols.map(() => []);
+      words.forEach(w => {
+        let i = cols.length - 1;
+        while (i > 0 && w.x < cols[i] - 2) i--;
+        cell[i].push(w.str.trim());
+      });
+      const [name, location, state, freq, out, inp, access, updated] = cell.map(c => c.join(" ").trim());
+      if (/^4[67]\d\.\d{3,4}$/.test(freq) && /^[A-Z]{2}$/.test(state)){
+        last = { name, location, state, freq:+freq, out, inp, access, updated };
+        rows.push(last);
+      } else if (last && !freq && !state){
+        [["name", name], ["location", location], ["access", access]].forEach(([k, v]) => {
+          if (v) last[k] = (last[k] + " " + v).trim();
+        });
+      } else skipped++;
+    });
+    if (!cols && lines.size) skipped += lines.size;
+  });
+  return { rows, skipped };
+}
+
+/* The export can list one repeater twice with different update dates. */
+function dedupeMyGmrs(rows){
+  const when = r => { const t = Date.parse(r.updated); return isFinite(t) ? t : 0; };
+  const seen = new Map();
+  rows.forEach(r => {
+    const k = [r.name, r.location, r.freq, r.out, r.inp].join("|").toLowerCase();
+    if (!seen.has(k) || when(r) > when(seen.get(k))) seen.set(k, r);
+  });
+  return Array.from(seen.values());
+}
+
+async function readMyGmrsPdf(file){
+  const lib = await loadPdfLib();
+  const doc = await lib.getDocument({ data:new Uint8Array(await file.arrayBuffer()), isEvalSupported:false }).promise;
+  const pages = [];
+  for (let n = 1; n <= doc.numPages; n++){
+    const c = await (await doc.getPage(n)).getTextContent();
+    pages.push(c.items.map(i => ({ str:i.str, x:i.transform[4], y:i.transform[5] })));
+  }
+  return parseMyGmrsPages(pages);
+}
+
+function parseCsv(text){
+  const out = []; let row = [], cell = "", q = false;
+  text = String(text).replace(/^\uFEFF/, "");
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (q){
+      if (c === '"' && text[i+1] === '"'){ cell += '"'; i++; }
+      else if (c === '"') q = false;
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ","){ row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r"){
+      if (c === "\r" && text[i+1] === "\n") i++;
+      row.push(cell); cell = ""; out.push(row); row = [];
+    } else cell += c;
+  }
+  if (cell !== "" || row.length){ row.push(cell); out.push(row); }
+  return out.filter(r => r.some(x => x.trim() !== ""));
+}
+
+function parseChirp(text){
+  const table = parseCsv(text);
+  if (!table.length) return [];
+  const head = table[0].map(h => h.trim().toLowerCase());
+  const col = n => head.indexOf(n);
+  if (col("frequency") < 0) return [];
+  const get = (r, n) => col(n) < 0 ? "" : String(r[col(n)] || "").trim();
+  return table.slice(1).map(r => {
+    const freq = parseFloat(get(r, "frequency"));
+    if (!isFinite(freq) || freq <= 0) return null;
+    const duplex = get(r, "duplex"), off = parseFloat(get(r, "offset"));
+    let offset = "";
+    if ((duplex === "+" || duplex === "-") && isFinite(off)) offset = duplex + +off.toFixed(3) + " MHz";
+    else if (duplex === "split" && isFinite(off)) offset = "TX " + off.toFixed(4);
+    const mode = get(r, "tone");
+    let tone = "";
+    if (mode === "Tone") tone = get(r, "rtonefreq") + " Hz";
+    else if (mode === "TSQL") tone = get(r, "ctonefreq") + " Hz TSQL";
+    else if (mode === "DTCS") tone = "DCS " + get(r, "dtcscode");
+    else if (mode) tone = mode;
+    return { name: get(r, "name"), freq, offset, tone, comment: get(r, "comment") };
+  }).filter(Boolean);
+}
+
+const isGmrs = f => (f >= 462.54 && f <= 462.74) || (f >= 467.54 && f <= 467.74);
+
+const csvRows = () => (MYLIST.csv && MYLIST.csv.rows) || [];
+const pdfRows = () => Object.values(MYLIST.pdf).flatMap(x => x.rows);
+
+function toneText(r){
+  if (r.tone != null) return [r.offset, r.tone].filter(Boolean).join(" · ");
+  const unit = v => /Hz|DPL|No Tone|Unlisted/.test(v) ? v : v + " Hz";
+  return r.inp === r.out ? unit(r.inp || "") : "in " + unit(r.inp || "") + " · out " + unit(r.out || "");
+}
+
+/* GMRS rows from both kinds of file, filtered, home state first. */
+function myGmrsRows(){
+  const q = ($("#gmFilter").value || "").trim().toLowerCase();
+  const all = pdfRows().concat(csvRows().filter(r => isGmrs(r.freq)));
+  const rows = q ? all.filter(r => [r.name, r.location, r.state, r.freq.toFixed(3), toneText(r), r.comment]
+    .join(" ").toLowerCase().includes(q)) : all;
+  const home = r => r.state === SETTINGS.state ? 0 : 1;
+  rows.sort((a, b) => home(a) - home(b) || String(a.state || "").localeCompare(String(b.state || "")) ||
+    String(a.location || "").localeCompare(String(b.location || ""), undefined, { sensitivity:"base" }) ||
+    a.freq - b.freq);
+  return { rows, total: all.length };
+}
+
+function renderMyList(){
+  const ham = csvRows().filter(r => !isGmrs(r.freq));
+  const body = $("#mylistBody"), lag = $("#mylistLag");
+  lag.textContent = "this browser only · " + (ham.length
+    ? MYLIST.csv.name + " · " + ham.length + " entries · loaded " + MYLIST.csv.loaded : "no ham list loaded");
+  body.innerHTML = ham.length ? ham.slice(0, 200).map(r => "<tr>" +
+      '<td class="l">' + esc(r.name || "—") + "</td>" +
+      '<td class="mono">' + fmtNum(r.freq, 4) + "</td>" +
+      '<td class="l">' + esc(toneText(r) || "—") + "</td>" +
+      '<td class="l">' + esc(r.comment || "—") + "</td></tr>").join("")
+    : '<tr><td colspan="4" class="l" style="color:var(--muted)">Load a CHIRP CSV on the Setup tab.</td></tr>';
+
+  const g = myGmrsRows(), states = Object.keys(MYLIST.pdf).sort();
+  $("#gmMineLag").textContent = "this browser only · " + (g.total
+    ? (g.rows.length === g.total ? g.total + " entries" : g.rows.length + " of " + g.total + " entries") +
+      (states.length ? " · " + states.map(x => x + " loaded " + MYLIST.pdf[x].loaded).join(", ") : "")
+    : "no list loaded");
+  $("#gmMineBody").innerHTML = g.rows.length ? g.rows.map(r => "<tr>" +
+      '<td class="l">' + esc(r.name || "—") + "</td>" +
+      '<td class="l">' + esc([r.location, r.state].filter(Boolean).join(", ") || r.comment || "—") + "</td>" +
+      '<td class="mono">' + fmtNum(r.freq, 4) + "</td>" +
+      '<td class="l">' + esc(toneText(r) || "—") + "</td>" +
+      '<td class="l">' + esc(r.access || "—") + "</td>" +
+      '<td class="l">' + esc(r.updated || "—") + "</td></tr>").join("")
+    : '<tr><td colspan="6" class="l" style="color:var(--muted)">' +
+      (g.total ? "Nothing matches the filter." : "Load your myGMRS PDFs on the Setup tab.") + "</td></tr>";
+  renderGmrs();
+}
+
+function renderGmrs(){
+  const dir = D.repeaters.gmrs, body = $("#gmDirBody"), lag = $("#gmDirLag");
+  const why = !KEYS.relay ? "no relay base URL entered — add one on the Setup tab"
+    : !dir ? "the relay did not answer" : !dir.length ? "no directory GMRS repeaters in range" : "";
+  lag.textContent = why || dir.length + " in range, via your relay";
+  body.innerHTML = why
+    ? '<tr><td colspan="6" class="l" style="color:var(--muted)">' + esc(why) + "</td></tr>"
+    : dir.map(r => "<tr>" +
+        '<td class="l">' + esc(r.callsign || "—") + "</td>" +
+        '<td class="mono">' + (r.freq_out != null ? fmtNum(r.freq_out, 4) : "—") + "</td>" +
+        '<td class="l">' + esc([r.offset_mhz != null && r.offset_sign ? r.offset_sign + fmtNum(r.offset_mhz, 1) + " MHz" : "",
+                               r.tone_tx != null ? fmtNum(r.tone_tx, 1) + " Hz" : ""].filter(Boolean).join(" · ") || "—") + "</td>" +
+        '<td class="l">' + esc([r.city, r.state].filter(Boolean).join(", ") || "—") + "</td>" +
+        '<td class="mono">' + fmtDist(r.distance_km) + "</td>" +
+        '<td class="l">' + esc(String(r.source || "").replace("feedline", "Feedline").replace("hearham", "HearHam").replace("+", " + ")) + "</td></tr>").join("");
+
+  /* Channel plan: 1-7 and 8-14 interstitials, 15-22 main / repeater pairs. */
+  const plan = [];
+  for (let i = 0; i < 7; i++) plan.push([i + 1, 462.5625 + i * 0.025, "simplex"]);
+  for (let i = 0; i < 7; i++) plan.push([i + 8, 467.5625 + i * 0.025, "simplex, low power"]);
+  for (let i = 0; i < 8; i++) plan.push([i + 15, 462.55 + i * 0.025, "simplex and repeater output"]);
+  const known = myGmrsRows().rows.map(r => ({ f: r.freq, n: r.name }))
+    .concat((dir || []).map(r => ({ f: r.freq_out, n: r.callsign })));
+  $("#gmChBody").innerHTML = plan.map(([ch, f, use]) => {
+    const on = ch >= 15
+      ? Array.from(new Set(known.filter(k => Math.abs(k.f - f) < 0.006).map(k => k.n).filter(Boolean)))
+      : [];
+    return '<tr><td class="l">' + ch + '</td><td class="mono">' + f.toFixed(4) + '</td><td class="l">' +
+      use + '</td><td class="l">' + esc(on.slice(0, 6).join(", ") || "—") +
+      (on.length > 6 ? esc(" +" + (on.length - 6) + " more") : "") + "</td></tr>";
+  }).join("");
+}
+
+async function importMyList(files){
+  const msg = $("#mylistMsg"), notes = [], today = new Date().toLocaleDateString();
+  for (const file of files){
+    msg.textContent = "Reading " + file.name + "…";
+    try {
+      if (/\.pdf$/i.test(file.name)){
+        const { rows, skipped } = await readMyGmrsPdf(file);
+        if (!rows.length) throw new Error("no repeater table found");
+        const kept = dedupeMyGmrs(rows), dup = rows.length - kept.length;
+        Array.from(new Set(kept.map(r => r.state))).forEach(st => {
+          MYLIST.pdf[st] = { name:file.name, loaded:today, rows:kept.filter(r => r.state === st) };
+        });
+        notes.push(file.name + ": " + kept.length + " repeaters" + (dup ? ", " + dup + " duplicate(s) merged" : "") +
+          (skipped ? ", " + skipped + " LINE(S) NOT READ" : ""));
+      } else {
+        const rows = parseChirp(await file.text());
+        if (!rows.length) throw new Error("needs a CHIRP header with a Frequency column");
+        MYLIST.csv = { name:file.name, loaded:today, rows };
+        notes.push(file.name + ": " + rows.length + " entries");
+      }
+    } catch (e){ notes.push(file.name + ": " + ((e && e.message) || "could not be read")); }
+  }
+  const stored = lsSet(LS_MYLIST, MYLIST);
+  msg.textContent = notes.join(" · ") + (stored ? "" : " · kept for this page load only");
+  renderMyList();
+}
 function clearKeys(){ KEYS.winlink = KEYS.aprsfi = KEYS.relay = ""; lsDel(LS_KEYS); }
 function shareLink(){
   const p = new URLSearchParams();
@@ -2300,11 +2623,14 @@ async function loadRepeaters(){
   if (!KEYS.relay){
     SRC.repeaters.state = "unconfigured";
     SRC.repeaters.note = "no relay base URL entered — add one on the Setup tab";
-    D.repeaters.list = null; return;
+    D.repeaters.list = null; D.repeaters.gmrs = null; return;
   }
   const params = new URLSearchParams();
   if (SETTINGS.grid) params.set("grid", SETTINGS.grid);
   params.set("radius_km", String(CFG.nearKm));
+  const gq = new URLSearchParams(params); gq.set("service", "GMRS");
+  const g = await pull("repeaters", relayBase() + "/repeaters.json?" + gq.toString());
+  D.repeaters.gmrs = g && Array.isArray(g.repeaters) ? g.repeaters : null;
   const r = await pull("repeaters", relayBase() + "/repeaters.json?" + params.toString());
   D.repeaters.list = r && Array.isArray(r.repeaters) ? r.repeaters : null;
   D.repeaters.generated = r && r.generated ? r.generated : null;
@@ -2775,7 +3101,7 @@ function analyseRepeaters(){
 function analyseAnalogRepeaters(){
   if (!KEYS.relay) return { ok:false, reason:"no relay base URL entered — add one on the Setup tab" };
   if (!D.repeaters.list) return { ok:false, reason: SRC.repeaters.note || "the relay did not answer" };
-  const rows = D.repeaters.list.slice();
+  const rows = D.repeaters.list.filter(r => r.service !== "GMRS");
   const byService = {};
   rows.forEach(r => { const s = r.service || "Unknown"; byService[s] = (byService[s] || 0) + 1; });
   return {
@@ -3649,7 +3975,7 @@ function renderAM(){
     tile("DMR repeaters within " + fmtDist(CFG.nearKm), near ? near.length : null,
       near ? near.filter(r => r.sev === "good").length + " checked in within the hour"
            : "BrandMeister did not answer"),
-    tile("Analog/GMRS repeaters within " + fmtDist(CFG.nearKm), arep && arep.ok ? arep.total : null,
+    tile("Analog repeaters within " + fmtDist(CFG.nearKm), arep && arep.ok ? arep.total : null,
       arep && arep.ok
         ? Object.keys(arep.byService).length + " service" +
           (Object.keys(arep.byService).length === 1 ? "" : "s") + " represented" +
@@ -3676,6 +4002,7 @@ function renderAM(){
   renderSpc();
   renderRepeaters();
   renderAnalogRepeaters();
+  renderMyList();
   renderPota();
   renderShortwave();
   renderWinlink();
@@ -3818,13 +4145,16 @@ function renderRepeaters(){
 function renderAnalogRepeaters(){
   const a = AN.arep, bars = $("#arepBars"), body = $("#arepBody"), sub = $("#arepSub"), lag = $("#arepLag");
   if (!a || !a.ok){
-    lag.textContent = "Feedline Labs · " + (a ? a.reason : "no repeater data");
+    lag.textContent = "Repeater directories · " + (a ? a.reason : "no repeater data");
     bars.innerHTML = skel(a ? a.reason : "no repeater data");
     body.innerHTML = '<tr><td colspan="6" class="l" style="color:var(--muted)">' +
       esc(a ? a.reason : "no repeater data") + "</td></tr>";
     return;
   }
-  lag.textContent = "Feedline Labs, via your relay" +
+  const SRC_NAME = { feedline:"Feedline", hearham:"HearHam" };
+  const srcLabel = v => String(v || "").split("+").map(x => SRC_NAME[x] || x).filter(Boolean).join(" + ");
+  const seen = Array.from(new Set(a.rows.flatMap(r => String(r.source || "").split("+")).filter(Boolean)));
+  lag.textContent = (seen.map(srcLabel).join(" + ") || "Directories") + ", via your relay" +
     (a.generated ? " · sweep completed " + fmtAge(Date.now() - Date.parse(a.generated)) + " ago" : "") +
     (a.stale ? " · cache is stale" : "");
   sub.textContent = fmtInt(a.total) + " repeaters within " +
@@ -3836,7 +4166,7 @@ function renderAnalogRepeaters(){
   const near = a.rows.slice(0, 30);
   if (!near.length){
     body.innerHTML = '<tr><td colspan="6" class="l" style="color:var(--muted)">' +
-      "No repeater in Feedline's directory is within " +
+      "No repeater in the relay's directories is within " +
       fmtDist(a.radiusKm != null ? a.radiusKm : CFG.nearKm) + " of " + esc(SETTINGS.grid) +
       " — coverage here is real but uneven.</td></tr>";
     return;
@@ -3851,7 +4181,7 @@ function renderAnalogRepeaters(){
       '<td class="l">' + offset + esc(tone) + "</td>" +
       '<td class="l">' + esc([r.city, r.state].filter(Boolean).join(", ") || "—") + "</td>" +
       '<td class="mono">' + fmtDist(r.distance_km) + "</td>" +
-      '<td class="l">' + esc(r.service || "—") + "</td></tr>";
+      '<td class="l">' + esc([r.service, srcLabel(r.source)].filter(Boolean).join(" · ") || "—") + "</td></tr>";
   }).join("");
 }
 
@@ -4251,6 +4581,7 @@ function renderTabNote(){
     rf: "the medium itself, globally and from " + SETTINGS.grid,
     cp: "does more than one independent layer agree?",
     am: "the layer you can operate",
+    gm: "family and neighborhood radio",
     cfg: "everything here is yours and stays in this browser"
   }[TAB] || "";
   $("#tabnote").textContent = note;
@@ -4414,6 +4745,7 @@ function wire(){
 
   $("#cfgReset").addEventListener("click", async () => {
     clearKeys(); lsDel(LS_MAIN);
+    lsDel(LS_MYLIST); MYLIST = { csv:null, pdf:{} }; renderMyList();
     Object.assign(SETTINGS, DEFAULTS);
     normaliseSettings();
     history.replaceState(null, "", location.pathname);
@@ -4437,6 +4769,17 @@ function wire(){
   $("#cfgExport").addEventListener("click", () => {
     exportConfig();
     $("#cfgMsg").textContent = "Config file downloaded. It contains your keys — store it like a password.";
+  });
+  $("#mylistLoad").addEventListener("click", () => $("#mylistFile").click());
+  $("#mylistFile").addEventListener("change", e => {
+    const files = Array.from(e.target.files || []);
+    if (files.length) importMyList(files);
+    e.target.value = "";
+  });
+  $("#gmFilter").addEventListener("input", renderMyList);
+  $("#mylistClear").addEventListener("click", () => {
+    lsDel(LS_MYLIST); MYLIST = { csv:null, pdf:{} }; renderMyList();
+    $("#mylistMsg").textContent = "Lists removed from this browser.";
   });
   $("#cfgImport").addEventListener("click", () => $("#cfgImportFile").click());
   $("#cfgImportFile").addEventListener("change", e => {
