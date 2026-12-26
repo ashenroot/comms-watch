@@ -77,6 +77,6 @@ MIT. See [LICENSE](LICENSE).
 
 ## Repeater sources
 
-The analog and GMRS panel shows what your relay serves: Feedline Labs merged with HearHam.
+Analog ham repeaters are on **Amateur & Emcomm**; GMRS has its own tab. Directory rows come from your relay (Feedline Labs merged with HearHam).
 To add your own list (for example a myGMRS CSV export), use **Setup → My repeater list**.
 The file is read and stored by your browser only. Do not commit licensed exports to a repository.

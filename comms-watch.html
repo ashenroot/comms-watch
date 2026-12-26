@@ -449,6 +449,7 @@ td.reason{max-width:340px;white-space:normal}
   <button data-tab="rf"  aria-pressed="false">RF &amp; Propagation</button>
   <button data-tab="cp"  aria-pressed="false">Coupling</button>
   <button data-tab="am"  aria-pressed="false">Amateur &amp; Emcomm</button>
+  <button data-tab="gm"  aria-pressed="false">GMRS</button>
   <button data-tab="cfg" aria-pressed="false">Setup</button>
   <span class="tabnote" id="tabnote"></span>
 </div>
@@ -768,7 +769,7 @@ td.reason{max-width:340px;white-space:normal}
   </section>
 
   <section>
-    <h2 class="sec">Analog &amp; GMRS repeaters near you <span class="lag" id="arepLag">Feedline Labs + HearHam &middot; relay required &middot; daily cache</span></h2>
+    <h2 class="sec">Analog repeaters near you <span class="lag" id="arepLag">Feedline Labs + HearHam &middot; relay required &middot; daily cache</span></h2>
     <p class="note">Two free, keyless directories, merged by your relay: Feedline Labs and HearHam. Rows with
       the same callsign and output frequency close together are shown once, with both sources named.
       Coverage is uneven &mdash; treat an empty result as unproven absence, not confirmed silence.</p>
@@ -794,7 +795,7 @@ td.reason{max-width:340px;white-space:normal}
     <h2 class="sec">My repeater list <span class="lag" id="mylistLag">this browser only</span></h2>
     <p class="note">A CHIRP-format CSV you loaded on the Setup tab, such as your myGMRS export. It is read and
       stored by this browser and is never sent to the relay or anywhere else. CHIRP files carry no positions,
-      so rows are listed in file order.</p>
+      so rows are listed in file order. GMRS entries appear on the GMRS tab.</p>
     <div class="card">
       <div class="tablewrap"><table id="mylistTable">
         <thead><tr><th class="l">Name</th><th class="mono">Output</th><th class="l">Offset/Tone</th>
@@ -887,6 +888,48 @@ td.reason{max-width:340px;white-space:normal}
 </div>
 
 <!-- ==================== SETUP ==================== -->
+<div class="tabpane hidden" id="pane-gm">
+  <section>
+    <h2 class="sec">My GMRS repeaters <span class="lag" id="gmMineLag">this browser only</span></h2>
+    <p class="note">GMRS entries from the CSV you loaded on the Setup tab, such as your myGMRS export. It is
+      read and stored by this browser and never sent to the relay. CHIRP files carry no positions, so rows
+      are listed in file order.</p>
+    <div class="card">
+      <div class="tablewrap"><table>
+        <thead><tr><th class="l">Name</th><th class="mono">Output</th><th class="l">Offset/Tone</th>
+          <th class="l">Comment</th></tr></thead>
+        <tbody id="gmMineBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec">Directory GMRS repeaters <span class="lag" id="gmDirLag">relay required</span></h2>
+    <p class="note">What Feedline Labs and HearHam list within range of your grid. Public directories hold few
+      GMRS repeaters, so treat an empty or short table as incomplete.</p>
+    <div class="card">
+      <div class="tablewrap"><table>
+        <thead><tr><th class="l">Callsign</th><th class="mono">Output</th><th class="l">Offset/Tone</th>
+          <th class="l">Location</th><th class="mono">Distance</th><th class="l">Source</th></tr></thead>
+        <tbody id="gmDirBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="sec">Channels <span class="lag">MHz &middot; repeater input is +5</span></h2>
+    <p class="note">The last column shows which repeaters from your list and the directories sit on each
+      channel.</p>
+    <div class="card">
+      <div class="tablewrap"><table>
+        <thead><tr><th class="l">Channel</th><th class="mono">MHz</th><th class="l">Use</th>
+          <th class="l">Repeaters on it</th></tr></thead>
+        <tbody id="gmChBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+</div>
+
 <div class="tabpane hidden" id="pane-cfg">
 
   <section>
@@ -1674,12 +1717,21 @@ function parseChirp(text){
   }).filter(Boolean);
 }
 
+const isGmrs = f => (f >= 462.54 && f <= 462.74) || (f >= 467.54 && f <= 467.74);
+
 function renderMyList(){
-  const body = $("#mylistBody"), lag = $("#mylistLag"), rows = MYLIST && MYLIST.rows;
-  if (!rows || !rows.length){
-    lag.textContent = "this browser only · no list loaded";
+  const all = (MYLIST && MYLIST.rows) || [];
+  renderMyRows("#mylistBody", "#mylistLag", all.filter(r => !isGmrs(r.freq)));
+  renderMyRows("#gmMineBody", "#gmMineLag", all.filter(r => isGmrs(r.freq)));
+  renderGmrs();
+}
+
+function renderMyRows(bodySel, lagSel, rows){
+  const body = $(bodySel), lag = $(lagSel);
+  if (!rows.length){
+    lag.textContent = "this browser only · " + (MYLIST ? "nothing for this tab in " + MYLIST.name : "no list loaded");
     body.innerHTML = '<tr><td colspan="4" class="l" style="color:var(--muted)">' +
-      "Load a CHIRP CSV on the Setup tab.</td></tr>";
+      (MYLIST ? "No entries." : "Load a CHIRP CSV on the Setup tab.") + "</td></tr>";
     return;
   }
   lag.textContent = "this browser only · " + MYLIST.name + " · " + rows.length +
@@ -1690,6 +1742,38 @@ function renderMyList(){
     '<td class="mono">' + fmtNum(r.freq, 4) + "</td>" +
     '<td class="l">' + esc([r.offset, r.tone].filter(Boolean).join(" · ") || "—") + "</td>" +
     '<td class="l">' + esc(r.comment || "—") + "</td></tr>").join("");
+}
+
+function renderGmrs(){
+  const dir = D.repeaters.gmrs, body = $("#gmDirBody"), lag = $("#gmDirLag");
+  const why = !KEYS.relay ? "no relay base URL entered — add one on the Setup tab"
+    : !dir ? "the relay did not answer" : !dir.length ? "no directory GMRS repeaters in range" : "";
+  lag.textContent = why || dir.length + " in range, via your relay";
+  body.innerHTML = why
+    ? '<tr><td colspan="6" class="l" style="color:var(--muted)">' + esc(why) + "</td></tr>"
+    : dir.map(r => "<tr>" +
+        '<td class="l">' + esc(r.callsign || "—") + "</td>" +
+        '<td class="mono">' + (r.freq_out != null ? fmtNum(r.freq_out, 4) : "—") + "</td>" +
+        '<td class="l">' + esc([r.offset_mhz != null && r.offset_sign ? r.offset_sign + fmtNum(r.offset_mhz, 1) + " MHz" : "",
+                               r.tone_tx != null ? fmtNum(r.tone_tx, 1) + " Hz" : ""].filter(Boolean).join(" · ") || "—") + "</td>" +
+        '<td class="l">' + esc([r.city, r.state].filter(Boolean).join(", ") || "—") + "</td>" +
+        '<td class="mono">' + fmtDist(r.distance_km) + "</td>" +
+        '<td class="l">' + esc(String(r.source || "").replace("feedline", "Feedline").replace("hearham", "HearHam").replace("+", " + ")) + "</td></tr>").join("");
+
+  /* Channel plan: 1-7 and 8-14 interstitials, 15-22 main / repeater pairs. */
+  const plan = [];
+  for (let i = 0; i < 7; i++) plan.push([i + 1, 462.5625 + i * 0.025, "simplex"]);
+  for (let i = 0; i < 7; i++) plan.push([i + 8, 467.5625 + i * 0.025, "simplex, low power"]);
+  for (let i = 0; i < 8; i++) plan.push([i + 15, 462.55 + i * 0.025, "simplex and repeater output"]);
+  const known = ((MYLIST && MYLIST.rows) || []).map(r => ({ f: r.freq, n: r.name }))
+    .concat((dir || []).map(r => ({ f: r.freq_out, n: r.callsign })));
+  $("#gmChBody").innerHTML = plan.map(([ch, f, use]) => {
+    const on = ch >= 15
+      ? Array.from(new Set(known.filter(k => Math.abs(k.f - f) < 0.006).map(k => k.n).filter(Boolean)))
+      : [];
+    return '<tr><td class="l">' + ch + '</td><td class="mono">' + f.toFixed(4) + '</td><td class="l">' +
+      use + '</td><td class="l">' + esc(on.join(", ") || "—") + "</td></tr>";
+  }).join("");
 }
 
 function importMyList(file){
@@ -2401,11 +2485,14 @@ async function loadRepeaters(){
   if (!KEYS.relay){
     SRC.repeaters.state = "unconfigured";
     SRC.repeaters.note = "no relay base URL entered — add one on the Setup tab";
-    D.repeaters.list = null; return;
+    D.repeaters.list = null; D.repeaters.gmrs = null; return;
   }
   const params = new URLSearchParams();
   if (SETTINGS.grid) params.set("grid", SETTINGS.grid);
   params.set("radius_km", String(CFG.nearKm));
+  const gq = new URLSearchParams(params); gq.set("service", "GMRS");
+  const g = await pull("repeaters", relayBase() + "/repeaters.json?" + gq.toString());
+  D.repeaters.gmrs = g && Array.isArray(g.repeaters) ? g.repeaters : null;
   const r = await pull("repeaters", relayBase() + "/repeaters.json?" + params.toString());
   D.repeaters.list = r && Array.isArray(r.repeaters) ? r.repeaters : null;
   D.repeaters.generated = r && r.generated ? r.generated : null;
@@ -2876,7 +2963,7 @@ function analyseRepeaters(){
 function analyseAnalogRepeaters(){
   if (!KEYS.relay) return { ok:false, reason:"no relay base URL entered — add one on the Setup tab" };
   if (!D.repeaters.list) return { ok:false, reason: SRC.repeaters.note || "the relay did not answer" };
-  const rows = D.repeaters.list.slice();
+  const rows = D.repeaters.list.filter(r => r.service !== "GMRS");
   const byService = {};
   rows.forEach(r => { const s = r.service || "Unknown"; byService[s] = (byService[s] || 0) + 1; });
   return {
@@ -3750,7 +3837,7 @@ function renderAM(){
     tile("DMR repeaters within " + fmtDist(CFG.nearKm), near ? near.length : null,
       near ? near.filter(r => r.sev === "good").length + " checked in within the hour"
            : "BrandMeister did not answer"),
-    tile("Analog/GMRS repeaters within " + fmtDist(CFG.nearKm), arep && arep.ok ? arep.total : null,
+    tile("Analog repeaters within " + fmtDist(CFG.nearKm), arep && arep.ok ? arep.total : null,
       arep && arep.ok
         ? Object.keys(arep.byService).length + " service" +
           (Object.keys(arep.byService).length === 1 ? "" : "s") + " represented" +
@@ -4356,6 +4443,7 @@ function renderTabNote(){
     rf: "the medium itself, globally and from " + SETTINGS.grid,
     cp: "does more than one independent layer agree?",
     am: "the layer you can operate",
+    gm: "family and neighborhood radio",
     cfg: "everything here is yours and stays in this browser"
   }[TAB] || "";
   $("#tabnote").textContent = note;
